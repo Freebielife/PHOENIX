@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from scripts.icon_pack import embedded_script
 from scripts.snapshot_codec import encode, decode
-from scripts.project_runtime import publish_html
+from scripts.project_runtime import publish_html, read_project, DEFAULT_MAX_HTML_BYTES
+from scripts.offline_snapshot import fit_snapshot
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -37,8 +38,10 @@ for key in ("vnuk", "joystick", "phoenix", "arni"):
     icon = base64.b64encode((WEB / f"badge-{key}.webp").read_bytes()).decode("ascii")
     template = template.replace(f"__BADGE_{key.upper()}__", "data:image/webp;base64," + icon)
 snapshot = json.loads((ROOT / "data/snapshot.json").read_text())
-payload = encode(snapshot).replace("<", r"\u003c")
-assert decode(payload) == snapshot
+limit = read_project(ROOT).get("max_html_bytes", DEFAULT_MAX_HTML_BYTES)
+budget = limit - len(template.replace("__SNAPSHOT__", "").encode("utf-8"))
+view, payload = fit_snapshot(snapshot, budget, encode)
+assert decode(payload) == view
 result = template.replace("__SNAPSHOT__", payload)
 if any(x in result for x in ("/*APP*/", "/*STYLE*/", "/*LOADER*/", "/*MARKET_CAP*/",
                              "__PROJECT_ART__", "__PROJECT_BG__", "__BADGE_")):
